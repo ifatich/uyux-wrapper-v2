@@ -10,11 +10,11 @@ const coverVisible = ref(true)
 
 onMounted(() => {
   document.body.dataset.theme = 'aot'
+  document.body.dataset.visualTheme = 'nightclub'
   document.body.dataset.reportRole = props.report.profile?.role || 'member'
 })
 
 onBeforeUnmount(() => {
-  delete document.body.dataset.theme
   delete document.body.dataset.reportRole
 })
 
@@ -41,7 +41,7 @@ function showCover() {
       <div class="live-mobile">
         <ReportDashboard :report="report" :show-cover="false" @signed-out="emit('signed-out')" @show-cover="showCover" />
       </div>
-      <button class="cover-return-control" type="button" @click="showCover">COVER ↑</button>
+      <button class="cover-return-control" type="button" @click="showCover">POSTER ↑</button>
     </template>
   </div>
 </template>

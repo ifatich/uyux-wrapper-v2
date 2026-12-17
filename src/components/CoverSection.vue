@@ -5,26 +5,23 @@ const props = defineProps({ report: { type: Object, required: true } })
 const emit = defineEmits(['open-report', 'signed-out'])
 
 const roleDetails = {
-  designer: { label: 'Designer', regiment: 'Military Police', crest: 'military-police.png' },
-  researcher: { label: 'Researcher', regiment: 'Garrison', crest: 'garrison.png' },
-  illustrator: { label: 'Illustrator', regiment: 'Training Corps', crest: 'training-corps.png' },
-  engineer: { label: 'Engineer', regiment: 'Survey Corps', crest: 'wings-of-freedom.webp' },
-  member: { label: 'Anggota', regiment: 'Survey Corps', crest: 'wings-of-freedom.webp' }
+  designer: { label: 'Designer', regiment: 'Visual Studio', crest: 'roles/designer.svg' },
+  researcher: { label: 'Researcher', regiment: 'Signal Room', crest: 'roles/researcher.svg' },
+  illustrator: { label: 'Illustrator', regiment: 'Poster Artist', crest: 'roles/illustrator.svg' },
+  engineer: { label: 'Engineer', regiment: 'Sound & Light', crest: 'roles/engineer.svg' },
+  member: { label: 'Anggota', regiment: 'Night Crew', crest: 'roles/engineer.svg' }
 }
 
 const profile = computed(() => props.report.profile || {})
 const role = computed(() => roleDetails[String(profile.value.role || 'member').toLowerCase()] || roleDetails.member)
-const name = computed(() => profile.value.displayName || props.report.personal?.targetName || 'Anggota Survey Corps')
+const name = computed(() => profile.value.displayName || props.report.personal?.targetName || 'Anggota Night Crew')
 const year = computed(() => props.report.year || 2026)
-const emblem = computed(() => `/assets/aot/${role.value.crest}`)
-const portrait = ref(props.report.personal?.profilePhoto || '/assets/aot/dummy-scout.webp')
+const emblem = computed(() => `/assets/nightclub/${role.value.crest}`)
+const portrait = ref(props.report.personal?.profilePhoto || '/assets/nightclub/club-poster-bg.png')
+const portraitUnavailable = ref(!props.report.personal?.profilePhoto)
 
 function onPortraitError(event) {
-  if (event.currentTarget.src.endsWith('/assets/aot/dummy-scout.webp')) {
-    event.currentTarget.classList.add('image-unavailable')
-    return
-  }
-  event.currentTarget.src = '/assets/aot/dummy-scout.webp'
+  portraitUnavailable.value = true
 }
 </script>
 
@@ -32,23 +29,23 @@ function onPortraitError(event) {
   <section class="scout-cover" id="cover" aria-labelledby="cover-title">
     <div class="cover-archive">
       <div class="cover-brand">
-        <img src="/assets/aot/anime-wordmark.svg" alt="Attack on Titan" width="158" height="32">
-        <span>UI/UX WRAPPED <b>{{ year }}</b></span>
+        <strong class="club-wordmark">NIGHTSHIFT</strong>
+        <span>THE YEAR IN LIGHTS <b>· {{ year }}</b></span>
       </div>
       <div class="cover-title">
-        <span class="cover-kicker">Beyond the Walls</span>
-        <h1 id="cover-title">Rapor<br>tahunan<span>.</span></h1>
+        <span class="cover-kicker">18+ · After Hours · Guest Edition</span>
+        <h1 id="cover-title">Your year<br>in lights<span>.</span></h1>
       </div>
       <div class="cover-visual">
         <div class="cover-atlas-rings" aria-hidden="true"></div>
-        <img class="cover-portrait" :src="portrait" :alt="`Ilustrasi rapor ${name}`" width="900" height="1200" @error="onPortraitError">
+        <img v-if="!portraitUnavailable" class="cover-portrait" :src="portrait" :alt="`Potret rapor ${name}`" width="900" height="1200" @error="onPortraitError">
+        <div v-else class="cover-headliner" aria-hidden="true"><span>TONIGHT'S HEADLINER</span><strong>{{ name }}</strong><small>ONE NIGHT · YOUR STORY · {{ year }}</small></div>
         <img class="cover-crest cover-crest-default" :src="emblem" :alt="`${role.regiment} emblem`" width="400" height="515">
         <img class="cover-crest cover-crest-role" :src="emblem" alt="" width="400" height="515">
-        <img class="cover-titan" src="/assets/titan-sticker.webp" alt="" width="800" height="534">
       </div>
       <div class="cover-actions">
         <div class="cover-nameplate">
-          <span>Disiapkan untuk</span>
+          <span>Guest of honor</span>
           <strong>{{ name }}</strong>
         </div>
         <div class="cover-regiments" :aria-label="`${role.label} · ${role.regiment}`">
@@ -57,8 +54,8 @@ function onPortraitError(event) {
             <span>{{ role.regiment }}<span class="cover-role-label">{{ role.label }}</span></span>
           </div>
         </div>
-        <button class="cover-open" type="button" @click="emit('open-report')">Buka rapor <span aria-hidden="true">↗</span></button>
-        <button class="cover-exit" type="button" @click="emit('signed-out')">Keluar dari rapor</button>
+        <button class="cover-open" type="button" @click="emit('open-report')">Open Table <span aria-hidden="true">↗</span></button>
+        <button class="cover-exit" type="button" @click="emit('signed-out')">Leave the venue</button>
       </div>
     </div>
   </section>

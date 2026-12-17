@@ -1,6 +1,6 @@
 # UI/UX Wrapped 2026 — Beyond the Walls
 
-Rapor tahunan AOT memakai Vue 3 dan Vite. Ada dua cara preview lokal: mockup statis untuk eksplorasi layout, dan preview live untuk melihat isi spreadsheet serta API yang sama dengan deploy.
+Rapor tahunan memakai Vue 3 dan Vite. Preview lokal menggunakan API dan sumber data spreadsheet yang dikonfigurasi untuk aplikasi.
 
 ## Preview lokal dengan data live
 
@@ -9,11 +9,11 @@ npm install
 npm run dev
 ```
 
-Buka alamat lokal yang dicetak Vercel Dev (biasanya `http://127.0.0.1:4174/`), lalu masuk menggunakan ID dan password rapor. Frontend dan API berjalan bersama secara lokal dan memakai spreadsheet serta database yang dikonfigurasi di `.env.local`. Jangan tambahkan `?demo=1` untuk melihat data live.
+Buka alamat lokal yang dicetak Vercel Dev (biasanya `http://127.0.0.1:4174/`), lalu masuk menggunakan ID dan password rapor. Frontend dan API berjalan bersama secara lokal dan memakai spreadsheet serta database yang dikonfigurasi di `.env.local`.
 
 ## Preview live yang sama dengan deploy
 
-`npm run dev:live` adalah alias untuk perintah tersebut. Untuk preview data contoh, tambahkan `?demo=1` pada URL; isinya berasal dari `src/data/demo-report.js`.
+`npm run dev:live` adalah alias untuk perintah tersebut. Parameter `?demo=1` tidak mengganti data server.
 
 Konfigurasi lokal ada di `.env.local` dan tidak masuk Git. `DATABASE_URL` harus menunjuk ke database akun yang sudah dipakai proyek, sedangkan ID dan GID kedua spreadsheet disiapkan dari link sumber. Vercel Dev harus tetap tertaut ke proyek `uyux-wrapper`; bila baru checkout, jalankan `vercel link --repo --scope ifatichs-projects` terlebih dahulu.
 

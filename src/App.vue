@@ -8,7 +8,6 @@ const user = ref(null)
 const report = ref(null)
 const reportError = ref('')
 const serviceError = ref(false)
-const localDemo = import.meta.env.DEV && new URLSearchParams(window.location.search).get('demo') === '1'
 
 async function loadReport() {
   state.value = 'checking'
@@ -27,12 +26,8 @@ async function loadReport() {
 }
 
 onMounted(async () => {
-  if (localDemo) {
-    const { demoReport } = await import('./data/demo-report.js')
-    report.value = demoReport
-    state.value = 'report'
-    return
-  }
+  document.body.dataset.theme = 'aot'
+  document.body.dataset.visualTheme = 'nightclub'
   try {
     const response = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
     if (response.status === 401) { state.value = 'login'; return }

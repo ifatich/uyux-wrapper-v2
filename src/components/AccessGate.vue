@@ -40,48 +40,48 @@ async function signOut() {
   <main class="access-gate">
     <div class="access-panel">
       <div class="access-brand">
-        <img src="/assets/aot/anime-wordmark.svg" alt="Attack on Titan">
-        <span>UI/UX WRAPPED 2026</span>
+        <strong class="club-wordmark">NIGHTSHIFT</strong>
+        <span>NIGHTSHIFT · PRIVATE ENTRY</span>
       </div>
       <div class="access-content">
         <div class="access-copy">
-          <span class="access-kicker">SURVEY CORPS / PERSONNEL ARCHIVE</span>
-          <h1>Rapor<br><em>tahunan.</em></h1>
-          <p v-if="state !== 'waiting'">Masuk untuk membuka rapor pribadimu.</p>
-          <p v-else>Halo, {{ user?.displayName }}. Rapor pribadimu sedang disiapkan.</p>
+          <span class="access-kicker">18+ · NIGHTSHIFT / PRIVATE VENUE</span>
+          <h1>YOUR NIGHT<br><em>STARTS HERE.</em></h1>
+          <p v-if="state !== 'waiting'">Masukkan ID dan password untuk masuk ke ruang pribadimu.</p>
+          <p v-else>Halo, {{ user?.displayName }}. Set list pribadimu sedang disiapkan.</p>
         </div>
         <div class="access-card">
-          <img class="access-crest" src="/assets/aot/wings-of-freedom.webp" alt="">
+          <span class="access-crest" aria-hidden="true">✳</span>
           <template v-if="state === 'checking'">
             <p role="status">Memeriksa akses…</p>
           </template>
           <template v-else-if="state === 'waiting'">
-            <span class="access-label">PERSONNEL FILE / {{ user?.role === 'member' ? 'ANGGOTA' : user?.role }}</span>
-            <h2>Rapor belum terbuka.</h2>
-            <p>{{ reportError || 'Data rapor sedang dibaca dari spreadsheet.' }}</p>
-            <button type="button" :disabled="busy" @click="emit('retry-report')">Coba lagi ↻</button>
-            <button type="button" :disabled="busy" @click="signOut">Keluar ↗</button>
+            <span class="access-label">GUEST FILE / {{ user?.role === 'member' ? 'NIGHT CREW' : user?.role }}</span>
+            <h2>Set list belum siap.</h2>
+            <p>{{ reportError || 'Data recap sedang dibaca dari arsip.' }}</p>
+            <button type="button" :disabled="busy" @click="emit('retry-report')">RETRY CHECK ↻</button>
+            <button type="button" :disabled="busy" @click="signOut">LEAVE ↗</button>
           </template>
           <form v-else @submit.prevent="signIn">
-            <span class="access-label">PERSONNEL FILE / LOGIN</span>
-            <h2>Masuk ke rapormu.</h2>
-            <label for="access-id">ID anggota</label>
-            <input id="access-id" v-model.trim="loginId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,31}" placeholder="contoh: arka-001">
-            <label for="access-password">Password</label>
+            <span class="access-label">GUEST LIST / CHECK-IN</span>
+            <h2>Claim your entry.</h2>
+            <label for="access-id">Guest ID</label>
+            <input id="access-id" v-model.trim="loginId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,31}" placeholder="guest-001">
+            <label for="access-password">Passcode</label>
             <input id="access-password" v-model="password" type="password" autocomplete="current-password" required maxlength="256">
             <p v-if="error || serviceError" class="access-error" role="alert">{{ error || 'Layanan akses belum tersedia. Coba lagi nanti.' }}</p>
-            <button type="submit" :disabled="busy">{{ busy ? 'MEMERIKSA…' : 'BUKA RAPOR ↗' }}</button>
+            <button type="submit" :disabled="busy">{{ busy ? 'CHECKING THE LIST…' : 'ENTER THE ROOM ↗' }}</button>
           </form>
           <p v-if="state === 'waiting' && error" class="access-error" role="alert">{{ error }}</p>
         </div>
       </div>
-      <div class="access-footer"><span>BEYOND THE WALLS</span><span>PERSONAL FILE / 2026</span></div>
+      <div class="access-footer"><span>NO WALK-INS</span><span>AFTER HOURS · PRIVATE ENTRY</span></div>
     </div>
   </main>
 </template>
 
 <style scoped>
-.access-gate{min-height:100vh;display:grid;place-items:center;padding:clamp(18px,5vw,60px);background:linear-gradient(110deg,#111b17ed,#28362bd9),url('/assets/aot/season-one-visual.jpg') center/cover;color:#fff0ca;font-family:'DM Sans',sans-serif}
+.access-gate{min-height:100vh;display:grid;place-items:center;padding:clamp(18px,5vw,60px);background:linear-gradient(110deg,#111b17ed,#28362bd9),url('/assets/nightclub/club-poster-bg.png') center/cover;color:#fff0ca;font-family:'DM Sans',sans-serif}
 .access-panel{width:min(1100px,100%);padding:clamp(24px,4vw,60px);border:1px solid #b99155;outline:1px solid #7c6743;outline-offset:6px;background:#19271de8;box-shadow:0 18px 60px #0007}
 .access-brand{display:flex;align-items:center;gap:20px;border-bottom:1px solid #b99a6966;padding-bottom:18px}.access-brand img{width:clamp(130px,18vw,210px);filter:brightness(0) invert(1) sepia(.25)}
 .access-brand span,.access-kicker,.access-label,.access-footer{font:700 10px/1.5 'IBM Plex Mono',monospace;letter-spacing:.08em;color:#dfc38d}

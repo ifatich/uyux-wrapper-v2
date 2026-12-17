@@ -1,8 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import PersonalityPoster from './PersonalityPoster.vue'
+import { summarizePersonality } from '../data/personality.js'
 
 const props = defineProps({ report: { type: Object, required: true }, showCover: { type: Boolean, default: true } })
 const emit = defineEmits(['signed-out', 'show-cover'])
+const personal = computed(() => props.report.personal || {})
 const scrollProgress = ref(0)
 const activePhoto = ref(null)
 const saluted = ref(false)
@@ -26,10 +29,10 @@ onBeforeUnmount(() => {
 })
 
 const emblems = [
-  '/assets/aot/wings-of-freedom.webp',
-  '/assets/aot/military-police.png',
-  '/assets/aot/garrison.png',
-  '/assets/aot/training-corps.png'
+  '/assets/nightclub/roles/designer.svg',
+  '/assets/nightclub/roles/researcher.svg',
+  '/assets/nightclub/roles/illustrator.svg',
+  '/assets/nightclub/roles/engineer.svg'
 ]
 
 function estimatedResponseCardHeight(item) {
@@ -42,6 +45,7 @@ function splitResponseItems(items) {
   const groups = []
   const cardArea = Math.max(260, viewportHeight.value - 282)
   const gap = 10
+  const groupHeight = group => group.reduce((height, item, index) => height + (index ? gap : 0) + estimatedResponseCardHeight(item), 0)
   let current = []
   let currentHeight = 0
 
@@ -58,6 +62,22 @@ function splitResponseItems(items) {
   }
 
   if (current.length) groups.push(current)
+
+  // Greedy pagination can strand one short response on a nearly empty page.
+  // Move the last card from the previous page only when both pages still fit.
+  for (let index = groups.length - 1; index > 0; index -= 1) {
+    const previous = groups[index - 1]
+    const page = groups[index]
+    while (page.length < 2 && previous.length > 2) {
+      const candidate = previous[previous.length - 1]
+      const nextPrevious = previous.slice(0, -1)
+      const nextPage = [candidate, ...page]
+      if (groupHeight(nextPrevious) > cardArea || groupHeight(nextPage) > cardArea) break
+      previous.pop()
+      page.unshift(candidate)
+    }
+  }
+
   return groups
 }
 
@@ -67,9 +87,9 @@ const pages = computed(() => {
   const personal = props.report.personal || { scores: [], sections: [], responseCount: 0, photos: [] }
   const teamSections = team.sections || []
   const personalSections = personal.sections || []
-  const name = props.report.profile?.displayName || personal.targetName || 'Anggota Survey Corps'
-  const roleLabels = { designer: 'DESIGNER · MILITARY POLICE', researcher: 'RESEARCHER · GARRISON', illustrator: 'ILLUSTRATOR · TRAINING CORPS', engineer: 'ENGINEER · SURVEY CORPS', member: 'ANGGOTA SURVEY CORPS' }
-  const roleLabel = roleLabels[props.report.profile?.role] || 'ANGGOTA SURVEY CORPS'
+  const name = props.report.profile?.displayName || personal.targetName || 'Anggota Night Crew'
+  const roleLabels = { designer: 'DESIGNER · VISUAL STUDIO', researcher: 'RESEARCHER · SIGNAL ROOM', illustrator: 'ILLUSTRATOR · POSTER ARTIST', engineer: 'ENGINEER · SOUND & LIGHT', member: 'NIGHT CREW · GUEST' }
+  const roleLabel = roleLabels[props.report.profile?.role] || 'ANGGOTA NIGHT CREW'
   const teamPhotos = teamSections.filter(section => section.kind === 'photos').flatMap(section => section.items || [])
   const personalPhotos = Array.isArray(personal.photos)
     ? personal.photos
@@ -84,7 +104,7 @@ const pages = computed(() => {
   result.push({ id: 'expedition-map', anchor: 'mobile-map', type: 'map', wall: 'maria', personalMessageAnchor: personalMessages.length ? 'personal-messages' : 'personal-moments' })
   result.push({
     id: 'briefing', anchor: 'mobile-briefing', type: 'briefing', wall: 'maria',
-    commanderMessage: teamMessages[0]?.items?.[0]?.text || `Catatan ekspedisi ${props.report.year || 2026} merangkum pencapaian, pembelajaran, dan langkah yang ditempuh bersama.`,
+    commanderMessage: teamMessages[0]?.items?.[0]?.text || `Catatan pembuka ${props.report.year || 2026} merangkum pencapaian, pembelajaran, dan langkah yang ditempuh bersama.`,
     teamCount: team.respondentCount || 0,
     teamSubmissions: team.submittedResponses || team.respondentCount || 0,
     teamAverage: team.average,
@@ -95,7 +115,7 @@ const pages = computed(() => {
   const growthTeamScore = rankedTeamScores.at(-1)
   result.push({
     id: 'team-scores', anchor: 'team-scores', type: 'metrics', wall: 'maria',
-    kicker: 'WALL MARIA · RAPOR TIM', title: 'Stronger together',
+    kicker: 'MAIN ROOM · FLOOR REPORT', title: 'Kekuatan pasukan',
     scores: team.scores || [], average: team.average,
     responseCount: team.respondentCount || 0, group: 'TEAM',
     fieldNotes: [
@@ -110,12 +130,20 @@ const pages = computed(() => {
       description, items: batch, emptyMessage
     }))
   }
-  appendPhotoPages(teamPhotos, 'team-moments', 'maria', 'WALL MARIA · THE ARCHIVE', 'The moments between', `${teamPhotos.length} foto arsip perjalanan tim dari spreadsheet.`, 'Belum ada foto tim pada spreadsheet.')
+  appendPhotoPages(teamPhotos, 'team-moments', 'maria', 'MAIN ROOM · PHOTO WALL', 'The moments between', `${teamPhotos.length} foto arsip perjalanan tim dari spreadsheet.`, 'Belum ada foto tim pada spreadsheet.')
 
   function appendMessagePages(sections, wall, group, sectionTitle, sectionKicker, anchor) {
     if (!sections.length) return
     sections.forEach((section, sectionIndex) => {
       const items = section.items || []
+      const personality = group === 'personal' && section.id === 'standout-moment' ? summarizePersonality(section) : null
+      if (personality?.traits.length) {
+        result.push({
+          id: 'personality', anchor: sectionIndex === 0 ? anchor : undefined,
+          type: 'personality', wall, title: section.title, name, ...personality
+        })
+        return
+      }
       const batches = splitResponseItems(items)
       let itemOffset = 0
       batches.forEach((batch, index) => {
@@ -134,7 +162,7 @@ const pages = computed(() => {
     })
   }
 
-  appendMessagePages(teamMessages, 'maria', 'team', "They've got your back", 'WALL MARIA · PESAN UNTUK TIM', 'team-messages')
+  appendMessagePages(teamMessages, 'maria', 'team', "They've got your back", 'MAIN ROOM · SHOUTOUTS', 'team-messages')
   result.push({ id: 'personal-profile', anchor: 'personal-profile', type: 'profile', wall: 'rose', name, roleLabel })
   const personalScores = [...(personal.scores || [])].filter(score => score.average != null).sort((a, b) => b.average - a.average)
   const bestScores = personalScores.slice(0, 3)
@@ -143,7 +171,7 @@ const pages = computed(() => {
   const growthPersonalScore = personalScores.at(-1)
   result.push({
     id: 'personal-scores', anchor: 'personal-performance', type: 'metrics', wall: 'rose',
-    kicker: 'WALL ROSE · RAPOR PERSONAL', title: 'Your year · your impact',
+    kicker: 'SPOTLIGHT · YOUR SCORE', title: 'Your year · your impact',
     scores: personal.scores || [], average: personal.average,
     responseCount: personal.responseCount || 0, group: 'PERSONAL',
     fieldNotes: [
@@ -153,14 +181,14 @@ const pages = computed(() => {
   })
   result.push({
     id: 'journey', anchor: 'journey', type: 'journey', wall: 'rose',
-    kicker: 'WALL ROSE · MISSION LOG',
+    kicker: 'NIGHTSHIFT · MISSION LOG',
     bestScores, growthScores,
     personalCount: personal.responseCount || 0,
     average: personal.average,
     sectionCount: personalMessages.length
   })
-  appendMessagePages(personalMessages, 'sina', 'personal', 'A note just for you', 'WALL SINA · PESAN PERSONAL', 'personal-messages')
-  appendPhotoPages(personalPhotos, 'personal-moments', 'sina', 'WALL SINA · PERSONAL ARCHIVE', 'The many sides of you', `${personalPhotos.length} foto personal dari arsip perjalanan.`, 'Belum ada foto personal pada spreadsheet.')
+  appendMessagePages(personalMessages, 'sina', 'personal', 'A note just for you', 'BACKSTAGE · PERSONAL NOTES', 'personal-messages')
+  appendPhotoPages(personalPhotos, 'personal-moments', 'sina', 'BACKSTAGE · PHOTO WALL', 'The many sides of you', `${personalPhotos.length} foto personal dari arsip perjalanan.`, 'Belum ada foto personal pada spreadsheet.')
   result.push({ id: 'closing', type: 'closing', wall: 'closing' })
   return result.map((page, index) => ({ ...page, pageNumber: index + 1, pageCount: result.length, emblem: emblems[index % emblems.length] }))
 })
@@ -194,6 +222,9 @@ function shortRadarLabel(label) {
   ]
   return labels.find(([key]) => value.includes(key))?.[1] || String(label || '').toUpperCase().slice(0, 11)
 }
+function roomLabel(wall) {
+  return ({ maria: 'MAIN ROOM', rose: 'SPOTLIGHT', sina: 'BACKSTAGE', closing: 'LAST CALL' })[wall] || 'NIGHTSHIFT'
+}
 function onImageError(event) {
   event.currentTarget.classList.add('image-unavailable')
   event.currentTarget.closest('.photo-card')?.classList.add('photo-unavailable')
@@ -209,123 +240,121 @@ function updateProgress(event) {
 </script>
 
 <template>
-  <main class="report-reader" aria-label="Rapor tahunan 2026" @scroll.passive="updateProgress">
+  <main class="report-reader" aria-label="Nightshift annual recap 2026" @scroll.passive="updateProgress">
     <div class="reader-progress" aria-hidden="true"><span :style="{ width: `${scrollProgress}%` }"></span></div>
-    <button class="reader-signout" type="button" @click="emit('signed-out')">Keluar ↗</button>
+    <button class="reader-signout" type="button" @click="emit('signed-out')">Leave venue ↗</button>
     <section v-for="page in pages" :id="page.anchor || (page.type === 'cover' ? 'report-cover' : undefined)" :key="page.id" class="report-page" :class="[`wall-${page.wall}`, `page-${page.type}`]" :aria-label="`${page.pageNumber} dari ${page.pageCount}`">
       <div class="page-ornament ornament-one" aria-hidden="true"></div>
       <div class="page-ornament ornament-two" aria-hidden="true"></div>
       <div class="page-inner">
         <template v-if="page.type === 'cover'">
           <div class="cover-header">
-            <img class="aot-wordmark" src="/assets/aot/anime-wordmark.svg" alt="Attack on Titan">
-            <span>UI/UX WRAPPED · {{ report.year || 2026 }}</span>
-            <img class="cover-emblem" src="/assets/aot/wings-of-freedom.webp" alt="Survey Corps">
+            <strong class="club-wordmark">NIGHTSHIFT</strong>
+            <span>ANNUAL RECAP · {{ report.year || 2026 }}</span>
+            <img class="cover-emblem" :src="emblems[0]" alt="Nightshift sigil">
           </div>
           <div class="cover-grid">
             <div class="cover-copy">
-              <span class="page-kicker">SURVEY CORPS / PERSONNEL FILE</span>
-              <h1>RAPOR<br><em>TAHUNAN.</em></h1>
-              <p>Rekaman perjalanan, pencapaian, dan orang-orang yang berjalan bersamamu sepanjang {{ report.year || 2026 }}.</p>
-              <div class="cover-name"><span>DISIAPKAN UNTUK</span><strong>{{ report.profile?.displayName }}</strong><small>{{ report.profile?.role === 'member' ? 'ANGGOTA SURVEY CORPS' : (report.profile?.role || 'SURVEY CORPS').toUpperCase() }}</small></div>
+              <span class="page-kicker">18+ · AFTER HOURS / GUEST EDITION</span>
+              <h1>YOUR YEAR<br><em>IN LIGHTS.</em></h1>
+              <p>Rangkuman pencapaian, kolaborasi, dan momen yang membentuk perjalananmu sepanjang {{ report.year || 2026 }}.</p>
+              <div class="cover-name"><span>GUEST OF HONOR</span><strong>{{ report.profile?.displayName }}</strong><small>{{ roleLabel }}</small></div>
             </div>
             <div class="cover-art">
-              <img class="cover-landscape" src="/assets/aot/wall-city-landscape.png" alt="Lanskap kota di balik tembok">
+              <img class="cover-landscape" src="/assets/nightclub/club-poster-bg.png" alt="Suasana klub malam dengan DJ dan lampu panggung">
               <div class="cover-portrait-wrap">
-                <img class="cover-portrait" :src="report.personal?.profilePhoto || '/assets/aot/dummy-scout.webp'" alt="Potret untuk rapor" @error="onImageError">
+                <img v-if="report.personal?.profilePhoto" class="cover-portrait" :src="report.personal.profilePhoto" alt="Potret untuk rapor" @error="onImageError">
               </div>
-              <span class="cover-stamp">{{ report.year || 2026 }} · PERSONNEL ARCHIVE</span>
+              <span class="cover-stamp">{{ report.year || 2026 }} · NIGHTSHIFT FILE</span>
               <img class="cover-corner-emblem" :src="emblems[0]" alt="">
             </div>
           </div>
-          <div class="page-footer"><span>BEYOND THE WALLS</span><span>01 / {{ page.pageCount }}</span></div>
+          <div class="page-footer"><span>18+ · AFTER HOURS / GUEST EDITION</span><span>01 / {{ page.pageCount }}</span></div>
         </template>
 
         <template v-else-if="page.type === 'hero'">
           <div class="mobile-hero-copy">
-            <div class="hero-poster-header"><img class="mobile-hero-wordmark" src="/assets/aot/anime-wordmark.svg" alt="Attack on Titan"><span>EXPEDITION<br>RECORD / {{ report.year || 2026 }}</span></div>
-            <h1>BEYOND<br><em>THE WALLS.</em></h1>
-            <span class="mobile-hero-record">UI/UX WRAPPED {{ report.year || 2026 }} · EXPEDITION LOG / PERSONAL FILE</span>
-            <p>Setiap tim punya cerita. Ini adalah rekaman perjalanan, pencapaian, dan orang-orang yang berjalan bersamamu pada {{ report.year || 2026 }}.</p>
-            <div class="hero-poster-actions"><span class="mobile-hero-recipient"><small>PERSONNEL FILE</small><b>{{ page.name }}</b><i>{{ page.roleLabel }}</i></span><button class="mobile-hero-map-link" type="button" @click="jumpTo('mobile-map')">BUKA<br>PETA <span>↘</span></button></div>
+            <div class="hero-poster-header"><strong class="club-wordmark">NIGHTSHIFT</strong><span>ANNUAL<br>RECAP / {{ report.year || 2026 }}</span></div>
+            <h1>AFTER<br><em>HOURS.</em></h1>
+            <span class="mobile-hero-record">NIGHT CLUB · ANNUAL RECAP / PRIVATE EDITION</span>
+            <p>Tiap tahun punya ritmenya sendiri. Ini rangkuman pencapaian, kolaborasi, dan momen yang membentuk perjalananmu pada {{ report.year || 2026 }}.</p>
+            <div class="hero-poster-actions"><span class="mobile-hero-recipient"><small>GUEST OF HONOR</small><b>{{ page.name }}</b><i>{{ page.roleLabel }}</i></span><button class="mobile-hero-map-link" type="button" @click="jumpTo('mobile-map')">VIEW<br>SET LIST <span>↘</span></button></div>
           </div>
           <div class="mobile-hero-art">
-            <img class="mobile-hero-landscape" src="/assets/aot/wall-city-landscape.png" alt="Lanskap kota di balik tembok">
-            <img class="mobile-hero-person" src="/assets/aot/dummy-scout.webp" :alt="`Potret ilustrasi Survey Corps untuk ${page.name}`" @error="onImageError">
-            <span class="hero-art-index" aria-hidden="true">WALL MARIA<br><b>01 / 03</b></span>
-            <span class="hero-art-seal" aria-hidden="true">DEDICATE<br>YOUR HEART <b>✦</b></span>
-            <span class="mobile-hero-stamp">{{ report.year || 2026 }} · SURVEY CORPS</span>
-            <img class="mobile-hero-emblem" :src="page.emblem" alt="Lambang pasukan">
-            <img class="hero-titan-sticker" src="/assets/titan-sticker.webp" alt="" aria-hidden="true">
+            <img class="mobile-hero-landscape" src="/assets/nightclub/club-poster-bg.png" alt="Panggung klub malam dengan sorotan neon">
+            <span class="hero-art-index" aria-hidden="true">MAIN ROOM<br><b>01 / 03</b></span>
+            <span class="hero-art-seal" aria-hidden="true">ONE NIGHT<br>ALL STORIES <b>✦</b></span>
+            <span class="mobile-hero-stamp">{{ report.year || 2026 }} · NIGHTSHIFT</span>
+            <img class="mobile-hero-emblem" :src="page.emblem" alt="Nightshift emblem">
           </div>
-          <div class="mobile-hero-marquee" aria-hidden="true">BEYOND THE WALLS <i>✦</i> {{ page.roleLabel }} <i>✦</i> THE {{ report.year || 2026 }} EXPEDITION</div>
-          <div class="page-footer"><span>JURNAL EKSPEDISI · {{ page.name.toUpperCase() }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+          <div class="mobile-hero-marquee" aria-hidden="true">AFTER HOURS <i>✦</i> {{ page.roleLabel }} <i>✦</i> THE {{ report.year || 2026 }} IN LIGHTS</div>
+          <div class="page-footer"><span>NIGHTSHIFT · {{ page.name.toUpperCase() }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
         </template>
 
         <template v-else-if="page.type === 'map'">
           <header class="page-heading">
-            <div><span class="wall-tab">PARADIS · EXPEDITION ROUTE</span><h2>Pilih rute<i>.</i></h2><p class="source-question">Tiga wilayah, satu catatan perjalanan.</p></div>
-            <div class="heading-mark"><img :src="page.emblem" alt="Lambang pasukan"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+            <div><span class="wall-tab">NIGHTSHIFT · FLOOR PLAN</span><h2>Pilih rute<i>.</i></h2><p class="source-question">Tiga wilayah, satu catatan perjalanan.</p></div>
+            <div class="heading-mark"><img :src="page.emblem" alt="Nightshift emblem"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
           </header>
           <div class="mobile-route-map">
-            <div class="route-atlas" aria-hidden="true">
-              <svg viewBox="0 0 360 250" preserveAspectRatio="none">
-                <path class="atlas-terrain" d="M-12 68 47 33l39 12 33-25 44 32 41-30 42 16 44-19 88 42v202H-12z" />
-                <path class="atlas-contour" d="M-8 91c37-24 55-31 86-14s45 21 78 1 50-29 82-9 57 17 91-5 39-12 45-8M-4 117c43-23 64-29 91-12s48 18 79-1 54-26 85-8 59 14 91-5 38-11 43-7M-7 148c40-20 62-24 93-8s49 15 81-3 54-21 83-6 62 9 92-7 38-8 44-5" />
-                <path class="atlas-wall" d="M12 226 70 195l54 15 58-43 51 16 64-56 54 9" />
-                <path class="atlas-route" d="M42 190C82 198 103 168 129 155s34-7 54-34 38-23 57-40 38-22 78-38" />
-                <circle class="atlas-stop" cx="42" cy="190" r="5" />
-                <circle class="atlas-stop" cx="183" cy="121" r="5" />
-                <circle class="atlas-stop" cx="318" cy="43" r="5" />
-                <path class="atlas-north" d="m327 208 7-17 7 17-7-4z" />
-              </svg>
-              <span class="route-atlas-title">FIELD MAP <b>NO. 03</b></span>
-              <span class="route-marker route-marker--maria"><b>01</b><small>MARIA</small></span>
-              <span class="route-marker route-marker--rose"><b>02</b><small>ROSE</small></span>
-              <span class="route-marker route-marker--sina"><b>03</b><small>SINA</small></span>
-              <span class="route-map-caption">NORTH · PARADIS</span>
+            <div class="route-atlas club-menu-cover" aria-hidden="true">
+              <span class="club-menu-edition">NIGHTSHIFT / {{ report.year || 2026 }} <b>PRIVATE EDITION</b></span>
+              <span class="club-menu-disc"><i>✳</i></span>
+              <strong class="club-menu-title">THE<br><em>NIGHT</em><br>MENU<span>™</span></strong>
+              <span class="club-menu-subtitle">THREE ROOMS. ONE UNFORGETTABLE SET.</span>
             </div>
-          <div class="route-map-note"><span>EXPEDITION TRAJECTORY</span><strong>MARIA <i>→</i> ROSE <i>→</i> SINA</strong><b>3 INNER WALLS · 1 FILE</b></div>
+          <div class="route-map-note"><span>THE HOUSE SELECTION</span><strong>TONIGHT'S <i>✦</i> LINEUP</strong><b>SELECT A ROOM BELOW</b></div>
             <div class="route-list">
-              <button type="button" @click="jumpTo('mobile-briefing')"><b>01</b><span><strong>WALL MARIA</strong><small>Briefing & rapor tim</small></span><i>↘</i></button>
-              <button type="button" @click="jumpTo('personal-performance')"><b>02</b><span><strong>WALL ROSE</strong><small>Rapor personal & catatan misi</small></span><i>↘</i></button>
-              <button type="button" @click="jumpTo(page.personalMessageAnchor)"><b>03</b><span><strong>WALL SINA</strong><small>Pesan personal & album</small></span><i>↘</i></button>
+              <button type="button" @click="jumpTo('mobile-briefing')"><b>01</b><span><strong>MAIN ROOM</strong><small>Opening note & team recap</small></span><i>↘</i></button>
+              <button type="button" @click="jumpTo('personal-performance')"><b>02</b><span><strong>SPOTLIGHT</strong><small>Your scores & highlights</small></span><i>↘</i></button>
+              <button type="button" @click="jumpTo(page.personalMessageAnchor)"><b>03</b><span><strong>BACKSTAGE</strong><small>Your notes & photo wall</small></span><i>↘</i></button>
             </div>
           </div>
-          <div class="page-footer"><span>PETA PERJALANAN · SHIGANSHINA</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+          <div class="page-footer"><span>NIGHT ROUTE · SET LIST</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
         </template>
 
         <template v-else-if="page.type === 'briefing'">
           <header class="page-heading">
-            <div><span class="wall-tab">WALL MARIA · INCOMING TRANSMISSION</span><h2>Before we<br><em>begin.</em></h2><p class="source-question">Sebuah catatan dari komandan pasukan.</p></div>
-            <div class="heading-mark"><img :src="page.emblem" alt="Lambang pasukan"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+            <div><span class="wall-tab">MAIN ROOM · OPENING NOTE</span><h2>Before we<br><em>begin.</em></h2><p class="source-question">Sebuah catatan dari komandan pasukan.</p></div>
+            <div class="heading-mark"><img :src="page.emblem" alt="Nightshift emblem"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
           </header>
           <div class="briefing-content">
-            <article class="briefing-quote"><span class="briefing-mark">“</span><blockquote>{{ page.commanderMessage }}</blockquote><div><b>TIM SURVEY CORPS</b><small>RINGKASAN EKSPEDISI · {{ report.year || 2026 }}</small></div></article>
-            <div class="briefing-facts"><span>ARSIP {{ report.year || 2026 }}</span><b class="briefing-facts-stamp">FIELD<br>RECORD</b><p>Rapor {{ report.year || 2026 }} untuk {{ report.profile?.displayName || personal.targetName }}, disusun dari data penilaian tim dan individu.</p><p>{{ page.teamCount }} anggota mengirim penilaian tim. Tanggapan personal hanya memuat masukan yang ditujukan kepadamu.</p><div><span><strong>{{ page.teamSubmissions }}</strong><small>RESPONS TIM</small></span><span><strong>{{ page.teamCount }}</strong><small>RESPONDEN UNIK</small></span><span><strong>{{ page.teamAverage == null ? '—' : page.teamAverage.toFixed(2) }}</strong><small>RERATA TIM / 5</small></span><span><strong>{{ page.personalCount }}</strong><small>PENILAIAN PERSONAL</small></span></div></div>
+            <article class="briefing-quote"><span class="briefing-mark">“</span><blockquote>{{ page.commanderMessage }}</blockquote><div><b>NIGHT CREW</b><small>ANNUAL RECAP · {{ report.year || 2026 }}</small></div></article>
+            <div class="briefing-facts"><span>THE NIGHT FILE · {{ report.year || 2026 }}</span><b class="briefing-facts-stamp">GUEST<br>RECORD</b><p>Annual recap {{ report.year || 2026 }} untuk {{ report.profile?.displayName || personal.targetName }}, disusun dari penilaian crew dan catatan personal.</p><p>{{ page.teamCount }} anggota mengirim penilaian tim. Catatan personal hanya memuat masukan yang ditujukan kepadamu.</p><div><span><strong>{{ page.teamSubmissions }}</strong><small>TEAM RESPONSES</small></span><span><strong>{{ page.teamCount }}</strong><small>UNIQUE GUESTS</small></span><span><strong>{{ page.teamAverage == null ? '—' : page.teamAverage.toFixed(2) }}</strong><small>TEAM AVERAGE / 5</small></span><span><strong>{{ page.personalCount }}</strong><small>YOUR NOTES</small></span></div></div>
           </div>
           <div class="page-footer"><span>INCOMING TRANSMISSION · {{ report.year || 2026 }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
         </template>
 
         <template v-else-if="page.type === 'profile'">
-          <div class="mobile-profile-dossier"><span class="wall-tab">PERSONNEL FILE · DECLASSIFIED</span><img class="mobile-profile-crest" :src="page.emblem" alt="Lambang pasukan"></div>
-          <div class="mobile-profile-content"><span>AND NOW, THE SPOTLIGHT IS ON YOU.</span><h2>DEAR<br><em>{{ page.name }}.</em></h2><p>{{ page.name.toUpperCase() }} <i>✦</i> {{ page.roleLabel }}</p><div class="mobile-profile-portrait"><img src="/assets/aot/dummy-scout.webp" :alt="`Potret ilustrasi Survey Corps untuk ${page.name}`" @error="onImageError"><span>{{ report.year || 2026 }} · PERSONNEL ARCHIVE</span></div></div>
+          <div class="mobile-profile-dossier"><span class="wall-tab">HEADLINER FILE · PRIVATE</span><img class="mobile-profile-crest" :src="page.emblem" alt="Nightshift role sigil"></div>
+          <div class="mobile-profile-content"><span>TONIGHT, THE SPOTLIGHT IS YOURS.</span><h2>DEAR<br><em>{{ page.name }}.</em></h2><p>{{ page.name.toUpperCase() }} <i>✦</i> {{ page.roleLabel }}</p><div class="mobile-profile-portrait"><img :src="personal.profilePhoto || '/assets/nightclub/club-poster-bg.png'" :alt="`Potret ${page.name}`" @error="onImageError"><span>{{ report.year || 2026 }} · GUEST ARCHIVE</span></div></div>
           <div class="page-footer"><span>{{ page.name.toUpperCase() }} · {{ page.roleLabel }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
         </template>
 
         <template v-else-if="page.type === 'closing'">
           <div class="mobile-closing-content">
-          <span class="page-kicker">END OF FILE / BEGINNING OF MORE</span>
+          <span class="page-kicker">LAST CALL / UNTIL NEXT TIME</span>
           <h2>SERU<br><em>BANGET,</em><br>KAN?</h2>
-          <p>Terima kasih, {{ report.profile?.displayName || personal.targetName }}, sudah berjalan bersama pasukan. Sampai di ekspedisi berikutnya!</p>
+          <p>Terima kasih, {{ report.profile?.displayName || personal.targetName }}, sudah menjadi bagian dari cerita tahun ini. Sampai jumpa di lantai dansa berikutnya!</p>
           <div class="mobile-scout-salute">
-            <button type="button" :aria-pressed="saluted" @click="saluted = !saluted"><img :src="emblems[0]" alt="">{{ saluted ? 'SHINZOU WO SASAGEYO!' : 'BERI SALAM SURVEY CORPS' }}</button>
-            <span v-if="saluted" role="status">Sampai jumpa di ekspedisi berikutnya, {{ report.profile?.displayName || personal.targetName }}!</span>
+            <button type="button" :aria-pressed="saluted" @click="saluted = !saluted"><img :src="emblems[3]" alt="">{{ saluted ? 'LIGHTS UP!' : 'ONE LAST TRACK' }}</button>
+            <span v-if="saluted" role="status">Sampai jumpa lagi, {{ report.profile?.displayName || personal.targetName }}!</span>
           </div>
-          <div class="closing-actions"><span>SEE YOU ON WRAPPED {{ Number(report.year || 2026) + 1 }}!</span><button type="button" @click="emit('show-cover')">BACK TO COVER ↑</button><button type="button" @click="emit('signed-out')">KELUAR DARI RAPOR ↗</button></div>
+          <div class="closing-actions"><span>SEE YOU AFTER DARK {{ Number(report.year || 2026) + 1 }}!</span><button type="button" @click="emit('show-cover')">BACK TO POSTER ↑</button><button type="button" @click="emit('signed-out')">LEAVE THE VENUE ↗</button></div>
           </div>
           <div class="page-footer"><span>UI/UX WRAPPED · {{ report.year || 2026 }}</span><span>{{ page.pageNumber }} / {{ page.pageCount }}</span></div>
         </template>
+
+        <PersonalityPoster
+          v-else-if="page.type === 'personality'"
+          :title="page.title"
+          :name="page.name"
+          :portrait="personal.profilePhoto"
+          :year="report.year"
+          :traits="page.traits"
+          :respondents="page.respondents"
+          :folio="page.pageNumber + ' / ' + page.pageCount"
+        />
 
         <template v-else>
           <header class="page-heading">
@@ -337,13 +366,13 @@ function updateProgress(event) {
               <h2 v-else>{{ page.title }}<i>.</i></h2>
               <p v-if="page.sourceQuestion" class="source-question">{{ page.sourceQuestion }}</p>
             </div>
-            <div class="heading-mark"><img :src="page.emblem" alt="Lambang pasukan"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+            <div class="heading-mark"><img :src="page.emblem" alt="Nightshift emblem"><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
           </header>
 
           <div v-if="page.type === 'metrics'" class="metrics-content">
-            <div class="score-summary"><span>RERATA SKALA 5</span><strong>{{ page.average == null ? '—' : page.average.toFixed(2) }}</strong><small>{{ page.responseCount }} {{ page.group === 'TEAM' ? 'RESPON TIM' : 'PENILAIAN UNTUKMU' }}</small></div>
+            <div class="score-summary"><span>AVERAGE · SCALE OF 5</span><strong>{{ page.average == null ? '—' : page.average.toFixed(2) }}</strong><small>{{ page.responseCount }} {{ page.group === 'TEAM' ? 'TEAM RESPONSES' : 'GUEST NOTES' }}</small></div>
             <div v-if="page.scores.length" class="radar-visual-card">
-              <div class="radar-card-head"><span>FIELD GRAPH / {{ report.year || 2026 }}</span><span>SKALA 5.0</span></div>
+              <div class="radar-card-head"><span>FLOOR SIGNAL / {{ report.year || 2026 }}</span><span>SCALE 5.0</span></div>
               <svg class="radar-chart" viewBox="0 0 360 300" role="img" :aria-label="`Radar nilai ${page.group === 'TEAM' ? 'tim' : 'personal'}`">
                 <g class="radar-grid">
                   <polygon v-for="ring in [1, 2, 3, 4, 5]" :key="ring" :points="radarGridPoints(page.scores.length, ring)" :class="{ 'radar-grid-ring--outer': ring === 5 }"></polygon>
@@ -372,12 +401,12 @@ function updateProgress(event) {
           </div>
 
           <div v-else-if="page.type === 'responses'" class="response-grid" :class="{ 'response-grid--short': page.items.every(item => String(item.text || '').length <= 35) }">
-            <div class="response-context"><span>QUESTION / {{ page.questionNumber.toString().padStart(2, '0') }} · {{ page.batchNumber }} / {{ page.batchCount }}</span></div>
+            <div class="response-context"><span>ROOM NOTES / {{ page.questionNumber.toString().padStart(2, '0') }} · {{ page.batchNumber }} / {{ page.batchCount }}</span></div>
             <article v-for="(item, index) in page.items" :key="`${page.id}-${index}`" class="response-card" :data-record="(page.itemOffset + index + 1).toString().padStart(2, '0')">
-              <div class="response-top"><span>✳ ANONYMOUS</span><span>{{ (page.itemOffset + index + 1).toString().padStart(2, '0') }}</span></div>
+              <div class="response-top"><span>✳ ANONYMOUS · GUEST NOTE</span><span>{{ (page.itemOffset + index + 1).toString().padStart(2, '0') }}</span></div>
               <p>{{ item.text }}</p>
               <img :src="emblems[(page.pageNumber + page.itemOffset + index) % emblems.length]" alt="" class="response-emblem">
-              <div class="response-credit" aria-hidden="true"><span>SURVEY CORPS / TRANSMISSION</span><span>{{ report.year || 2026 }} ✦</span></div>
+              <div class="response-credit" aria-hidden="true"><span>NIGHTSHIFT / TRANSMISSION</span><span>{{ report.year || 2026 }} ✦</span></div>
             </article>
           </div>
 
@@ -391,9 +420,9 @@ function updateProgress(event) {
           </div>
 
           <div v-else-if="page.type === 'journey'" class="journey-content">
-            <article class="journey-card journey-card--lead"><span>MISSION 01 · FIELD STRENGTH</span><h3>{{ page.bestScores.length ? page.bestScores[0].label : 'Your field report' }}<br><em>stands out.</em></h3><div v-for="score in page.bestScores" :key="score.id" class="journey-score"><span>{{ score.label }}</span><b>{{ score.average.toFixed(1) }}</b></div><p>{{ page.bestScores.length ? `${report.profile?.displayName || personal.targetName} menonjol pada ${page.bestScores[0].label.toLowerCase()} dengan nilai ${page.bestScores[0].average.toFixed(1)}.` : 'Belum ada penilaian individu yang tercatat untuk anggota ini.' }}</p></article>
-            <article class="journey-card"><span>MISSION 02 · NEXT EXPEDITION</span><h3>Room to<br><em>grow.</em></h3><div v-for="score in page.growthScores" :key="score.id" class="journey-score"><span>{{ score.label }}</span><b>{{ score.average.toFixed(1) }}</b></div><p>{{ page.growthScores.length ? `${page.growthScores[0].label} dapat menjadi fokus pengembangan pada ekspedisi berikutnya.` : 'Section personal akan terisi saat respons untukmu tersedia.' }}</p></article>
-            <article class="journey-card journey-card--summary"><span>MISSION 03 · RESPONSE RECORD</span><h3>Expedition<br><em>archive.</em></h3><div class="journey-counts"><strong>{{ page.personalCount }}</strong><small>PENILAIAN INDIVIDU</small><strong>{{ page.average == null ? '—' : page.average.toFixed(2) }}</strong><small>RERATA PERSONAL</small><strong>{{ page.sectionCount }}</strong><small>SECTION PESAN PERSONAL</small></div><p>Ringkasan jumlah penilaian dan section yang tersedia di arsip.</p></article>
+            <article class="journey-card journey-card--lead"><span>ROOM 01 · TOP RATED</span><h3>{{ page.bestScores.length ? page.bestScores[0].label : 'Your annual recap' }}<br><em>in the spotlight.</em></h3><div v-for="score in page.bestScores" :key="score.id" class="journey-score"><span>{{ score.label }}</span><b>{{ score.average.toFixed(1) }}</b></div><p>{{ page.bestScores.length ? `${report.profile?.displayName || personal.targetName} menonjol pada ${page.bestScores[0].label.toLowerCase()} dengan nilai ${page.bestScores[0].average.toFixed(1)}.` : 'Belum ada penilaian individu yang tercatat untuk anggota ini.' }}</p></article>
+            <article class="journey-card"><span>ROOM 02 · NEXT SEASON</span><h3>Room to<br><em>grow.</em></h3><div v-for="score in page.growthScores" :key="score.id" class="journey-score"><span>{{ score.label }}</span><b>{{ score.average.toFixed(1) }}</b></div><p>{{ page.growthScores.length ? `${page.growthScores[0].label} dapat menjadi fokus pengembangan pada perjalanan berikutnya.` : 'Section personal akan terisi saat respons untukmu tersedia.' }}</p></article>
+            <article class="journey-card journey-card--summary"><span>ROOM 03 · GUEST ARCHIVE</span><h3>Your after-hours<br><em>recap.</em></h3><div class="journey-counts"><strong>{{ page.personalCount }}</strong><small>INDIVIDUAL SCORES</small><strong>{{ page.average == null ? '—' : page.average.toFixed(2) }}</strong><small>PERSONAL AVERAGE</small><strong>{{ page.sectionCount }}</strong><small>NOTE SECTIONS</small></div><p>Ringkasan penilaian dan catatan yang tersedia di arsipmu.</p></article>
           </div>
 
           <div v-else class="no-data-card">
@@ -401,7 +430,7 @@ function updateProgress(event) {
             <strong>{{ page.type === 'no-data' ? 'Belum ada penilaian untuk anggota ini.' : 'Belum ada jawaban pada section ini.' }}</strong>
             <p v-if="page.type === 'no-data'">Bagian penilaian individu akan muncul saat data untuk {{ report.profile?.displayName }} tersedia di spreadsheet.</p>
           </div>
-          <div class="page-footer"><span>ARKS / {{ page.wall.toUpperCase() }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
+          <div class="page-footer"><span>NIGHTSHIFT / {{ roomLabel(page.wall) }}</span><span>{{ page.pageNumber.toString().padStart(2, '0') }} / {{ page.pageCount.toString().padStart(2, '0') }}</span></div>
         </template>
       </div>
     </section>
@@ -410,7 +439,7 @@ function updateProgress(event) {
         <div class="photo-lightbox-frame">
           <div class="photo-lightbox-head"><span>{{ activePhoto.label }}</span><button type="button" aria-label="Tutup pratinjau foto" autofocus @click="closePhoto">TUTUP ✕</button></div>
           <img :src="activePhoto.previewUrl || activePhoto.url" :alt="activePhoto.label" @error="onImageError">
-          <p>ARSIP EKSPEDISI · {{ report.year || 2026 }}</p>
+              <p>NIGHTSHIFT PHOTO WALL · {{ report.year || 2026 }}</p>
         </div>
       </div>
     </Teleport>
@@ -424,8 +453,8 @@ function updateProgress(event) {
 .report-page{--paper:#f5e8c9;--ink:#22251d;--accent:#a7472f;--green:#284638;position:relative;isolation:isolate;display:grid;min-height:100vh;min-height:100dvh;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;padding:clamp(22px,4vw,64px);background:var(--paper);border-bottom:6px solid #23392d}
 .report-page:before{position:absolute;z-index:-2;inset:9px;content:'';border:1px solid #906644;outline:1px solid #b78b50;outline-offset:-5px;pointer-events:none}
 .report-page:after{position:absolute;z-index:-2;inset:0;content:'';opacity:.26;pointer-events:none;background-image:radial-gradient(#835d3a 1px,transparent 1px);background-size:13px 13px;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
-.wall-cover{color:#fff0cb;background:#1b2d23}.wall-cover:after{opacity:.8;background-image:linear-gradient(100deg,#17281fdd 12%,#21392944 65%,#17281f77),url('/assets/aot/wall-city-landscape.png');background-size:cover;background-position:center}
-.wall-maria{--paper:#f7e6be;--accent:#b04a2f}.wall-rose{--paper:#d6dfc2;--accent:#426546}.wall-sina{--paper:#ecd6b7;--accent:#8c382b}.wall-closing{color:#f8e9c5;background:#20362a}.wall-closing:after{opacity:.24;background-size:cover;background-image:linear-gradient(120deg,#16271fe0,#293e31bb),url('/assets/aot/season-one-visual.jpg')}
+.wall-cover{color:#fff0cb;background:#1b2d23}.wall-cover:after{opacity:.8;background-image:linear-gradient(100deg,#17281fdd 12%,#21392944 65%,#17281f77),url('/assets/nightclub/club-poster-bg.png');background-size:cover;background-position:center}
+.wall-maria{--paper:#f7e6be;--accent:#b04a2f}.wall-rose{--paper:#d6dfc2;--accent:#426546}.wall-sina{--paper:#ecd6b7;--accent:#8c382b}.wall-closing{color:#f8e9c5;background:#20362a}.wall-closing:after{opacity:.24;background-size:cover;background-image:linear-gradient(120deg,#16271fe0,#293e31bb),url('/assets/nightclub/club-poster-bg.png')}
 .page-ornament{position:absolute;z-index:-1;pointer-events:none;border:1px solid currentColor;border-radius:50%;opacity:.18}.ornament-one{width:min(58vw,760px);aspect-ratio:1;right:-12%;top:-38%;box-shadow:0 0 0 26px currentColor,0 0 0 52px transparent,0 0 0 53px currentColor}.ornament-two{width:230px;height:230px;left:-130px;bottom:5%;box-shadow:0 0 0 18px transparent,0 0 0 19px currentColor}
 .page-inner{width:min(1220px,100%);margin:auto;display:flex;flex-direction:column;min-height:calc(100vh - 2 * clamp(22px,4vw,64px));min-height:calc(100dvh - 2 * clamp(22px,4vw,64px));position:relative}
 .cover-header{display:flex;align-items:center;gap:20px;min-height:52px;padding:0 0 14px;border-bottom:1px solid #e2c98d;position:relative}.aot-wordmark{width:clamp(120px,18vw,220px);height:auto;filter:brightness(0) invert(1)}.cover-header>span,.page-kicker,.cover-name span,.cover-name small,.cover-stamp,.page-footer,.wall-tab,.heading-mark span,.score-summary span,.score-summary small,.metric-row small,.response-top,.photo-card span,.closing-actions{font:700 10px/1.5 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase}.cover-header>span{color:#e3c78d}.cover-emblem{width:48px;height:56px;object-fit:contain;margin-left:auto;filter:drop-shadow(0 0 6px #fff4cc66)}
@@ -445,9 +474,9 @@ function updateProgress(event) {
 @media(max-width:700px){
   .reader-signout{display:none}
   .report-page{background-position:center;background-size:cover}
-  .wall-maria{--accent:#a8432d;--green:#294633;--paper:#eddbb4;--frame:#7b5130;--card:#fff0d2;--seal:#294633;background-image:linear-gradient(135deg,rgba(237,219,180,.92),rgba(237,219,180,.78)),url('/assets/aot/survey-corps-wall-maria-4k.webp')}
-  .wall-rose{--accent:#9a3f32;--green:#34553d;--paper:#d5dec2;--frame:#536b4d;--card:#edf0d8;--seal:#274535;background-image:linear-gradient(145deg,rgba(213,222,194,.93),rgba(213,222,194,.8)),url('/assets/aot/dummy-gathering.webp')}
-  .wall-sina{--accent:#923b2d;--green:#314936;--paper:#ecd3b3;--frame:#81543a;--card:#f8e8c8;--seal:#853d30;background-image:linear-gradient(135deg,rgba(236,211,179,.92),rgba(236,211,179,.78)),url('/assets/aot/season-one-visual.jpg')}
+  .wall-maria{--accent:#a8432d;--green:#294633;--paper:#eddbb4;--frame:#7b5130;--card:#fff0d2;--seal:#294633;background-image:linear-gradient(135deg,rgba(237,219,180,.92),rgba(237,219,180,.78)),url('/assets/nightclub/club-poster-bg.png')}
+  .wall-rose{--accent:#9a3f32;--green:#34553d;--paper:#d5dec2;--frame:#536b4d;--card:#edf0d8;--seal:#274535;background-image:linear-gradient(145deg,rgba(213,222,194,.93),rgba(213,222,194,.8)),url('/assets/nightclub/club-poster-bg.png')}
+  .wall-sina{--accent:#923b2d;--green:#314936;--paper:#ecd3b3;--frame:#81543a;--card:#f8e8c8;--seal:#853d30;background-image:linear-gradient(135deg,rgba(236,211,179,.92),rgba(236,211,179,.78)),url('/assets/nightclub/club-poster-bg.png')}
   .report-page:before{border:2px solid var(--frame,#906644);outline:1px solid #d3ad6d;outline-offset:-6px;box-shadow:inset 0 0 0 5px rgba(255,246,218,.25)}
   .report-page:after{opacity:.2;background-image:radial-gradient(var(--frame,#835d3a) 1px,transparent 1px);background-size:12px 12px;mask-image:none}
   .page-ornament{opacity:.24;border-width:2px;animation:wall-drift 16s ease-in-out infinite alternate}
@@ -535,7 +564,7 @@ function updateProgress(event) {
   .briefing-facts{display:grid;gap:6px;padding:11px 13px;border:1px solid var(--frame);background:rgba(255,245,218,.9);box-shadow:3px 4px 0 rgba(35,31,22,.18)}
   .briefing-facts>span{color:var(--accent);font:700 8px 'IBM Plex Mono',monospace;letter-spacing:.08em}.briefing-facts>p{margin:0;color:#344033;font-size:10px;line-height:1.4}.briefing-facts>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px}
   .briefing-facts>div>span{display:grid;gap:2px;padding:6px 8px;background:rgba(192,172,125,.2)}.briefing-facts strong{font:900 24px/.9 'Barlow Condensed','Impact',sans-serif;color:var(--accent)}.briefing-facts small{color:#50604c;font:700 7px 'IBM Plex Mono',monospace;letter-spacing:.06em}
-  .page-profile{background-image:linear-gradient(145deg,rgba(28,44,34,.9),rgba(47,38,27,.82)),url('/assets/aot/season-one-visual.jpg');background-size:cover;background-position:center}
+  .page-profile{background-image:linear-gradient(145deg,rgba(28,44,34,.9),rgba(47,38,27,.82)),url('/assets/nightclub/club-poster-bg.png');background-size:cover;background-position:center}
   .page-profile:after{opacity:.12;background-image:radial-gradient(#efd59c 1px,transparent 1px)}.page-profile:before{border-color:#c8a366}
   .mobile-profile-dossier{display:flex;justify-content:space-between;align-items:flex-start;padding-top:4px}.mobile-profile-crest{width:44px;height:54px;object-fit:contain;filter:drop-shadow(1px 2px 2px #0008)}
   .mobile-profile-content{display:flex;flex:1;min-height:0;flex-direction:column;justify-content:space-between;gap:10px;padding:clamp(8px,2vh,18px) 0;color:#fff0cb}.mobile-profile-content>span{font:700 8px 'IBM Plex Mono',monospace;letter-spacing:.1em}.mobile-profile-content h2{margin:0;font:900 clamp(46px,13vw,68px)/.8 'Barlow Condensed','Impact',sans-serif;text-transform:uppercase}.mobile-profile-content h2 em{color:#f2c978;font-style:normal}.mobile-profile-content>p{margin:0;padding:7px 9px;border-top:1px solid #f2d89b77;border-bottom:1px solid #f2d89b77;font:700 8px 'IBM Plex Mono',monospace;letter-spacing:.08em}.mobile-profile-content>p i{color:#f2c978;font-style:normal}
@@ -561,7 +590,7 @@ function updateProgress(event) {
   .mobile-hero-art{box-sizing:border-box;width:100%;max-width:100%;min-width:0;align-self:stretch;transform:none;box-shadow:3px 4px 0 #30271d}
   .mobile-hero-emblem{right:10px;top:10px;max-width:calc(100% - 20px)}
   .mobile-route-map{gap:8px;padding:8px 0}
-  .route-atlas{position:relative;box-sizing:border-box;align-self:stretch;width:100%;min-width:0;flex:1 1 0;min-height:120px;overflow:hidden;border:2px solid #735333;outline:1px solid #e2c48b;outline-offset:-6px;background:linear-gradient(135deg,rgba(246,229,185,.64),rgba(169,178,137,.78)),url('/assets/aot/wall-city-landscape.png') center/cover;box-shadow:4px 5px 0 rgba(35,31,22,.24)}
+  .route-atlas{position:relative;box-sizing:border-box;align-self:stretch;width:100%;min-width:0;flex:1 1 0;min-height:120px;overflow:hidden;border:2px solid #735333;outline:1px solid #e2c48b;outline-offset:-6px;background:linear-gradient(135deg,rgba(246,229,185,.64),rgba(169,178,137,.78)),url('/assets/nightclub/club-poster-bg.png') center/cover;box-shadow:4px 5px 0 rgba(35,31,22,.24)}
   .route-atlas svg{position:absolute;inset:0;width:100%;height:100%}
   .atlas-terrain{fill:#819074;fill-opacity:.32;stroke:#506148;stroke-opacity:.55;stroke-width:1.5}
   .atlas-contour{fill:none;stroke:#556748;stroke-opacity:.35;stroke-width:1}
@@ -585,8 +614,8 @@ function updateProgress(event) {
   .mobile-hero-copy h1 em{color:#f4cb79;-webkit-text-stroke:1px #17271f;text-shadow:3px 4px 0 #7e382a}
   .mobile-hero-copy>p{color:#fff2d2;text-shadow:0 1px 3px #18251f,0 0 8px #18251f}
   .mobile-hero-person{inset:8% 15% 0;width:70%;height:92%}
-  .page-profile{background-image:linear-gradient(145deg,rgba(28,44,34,.82),rgba(47,38,27,.66)),url('/assets/aot/wall-city-landscape.png')}
-  .mobile-profile-portrait{background-image:linear-gradient(180deg,rgba(33,48,38,.12),rgba(24,36,28,.42)),url('/assets/aot/wall-city-landscape.png');background-size:cover;background-position:center}
+  .page-profile{background-image:linear-gradient(145deg,rgba(28,44,34,.82),rgba(47,38,27,.66)),url('/assets/nightclub/club-poster-bg.png')}
+  .mobile-profile-portrait{background-image:linear-gradient(180deg,rgba(33,48,38,.12),rgba(24,36,28,.42)),url('/assets/nightclub/club-poster-bg.png');background-size:cover;background-position:center}
   .route-rings svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   .route-rings path{fill:none;stroke:#a8432d;stroke-width:1.2;stroke-dasharray:2 2;filter:drop-shadow(0 1px #fff0cb)}
   .route-rings span.route-marker{position:absolute;z-index:1;right:auto;bottom:auto;display:grid;justify-items:center;gap:2px;min-width:44px;padding:4px 5px;border:1px solid #82613c;background:#fff0d2;color:#344436;box-shadow:2px 3px 0 rgba(35,31,22,.22);transform:rotate(-4deg)}
@@ -674,7 +703,7 @@ function updateProgress(event) {
   .page-hero .hero-art-seal{right:25px;bottom:37%}
   .page-hero .hero-titan-sticker{right:15px;bottom:14%;width:76px}
   .page-hero .mobile-hero-stamp{left:26px;bottom:37%;z-index:4}
-  .page-closing{background:linear-gradient(105deg,rgba(20,37,30,.93),rgba(24,42,28,.83)),url('/assets/aot/season-one-visual.jpg') center 58%/cover}
+  .page-closing{background:linear-gradient(105deg,rgba(20,37,30,.93),rgba(24,42,28,.83)),url('/assets/nightclub/club-poster-bg.png') center 58%/cover}
   .page-closing:after{background-image:none}
   .page-closing .page-inner{justify-content:space-between}
   .mobile-closing-content{display:flex;min-height:0;flex:1;flex-direction:column;justify-content:center;align-items:flex-start;padding:12px 4px}
@@ -706,7 +735,7 @@ function updateProgress(event) {
   .page-hero:before,.page-map:before,.page-metrics:before,.page-photos:before,.page-profile:before,.page-journey:before,.page-closing:before{display:none}
   .page-hero,.page-map,.page-metrics,.page-photos,.page-profile,.page-journey,.page-closing{border-bottom:0}
   .page-hero .mobile-hero-art:before{display:none}
-  .page-profile{background:linear-gradient(180deg,rgba(21,36,27,.8),rgba(24,36,27,.32) 40%,rgba(24,36,27,.92)),url('/assets/aot/wall-city-landscape.png') center/cover}
+  .page-profile{background:linear-gradient(180deg,rgba(21,36,27,.8),rgba(24,36,27,.32) 40%,rgba(24,36,27,.92)),url('/assets/nightclub/club-poster-bg.png') center/cover}
   .page-profile .page-inner{gap:8px}
   .mobile-profile-dossier{position:relative;z-index:3;align-items:center;border-bottom:1px solid #ead39d88;padding:4px 0 10px}
   .mobile-profile-crest{width:36px;height:44px}
@@ -718,7 +747,7 @@ function updateProgress(event) {
   .mobile-profile-portrait{position:absolute;z-index:-2;inset:0;width:100%;height:100%;border:0;background:none;box-shadow:none}
   .mobile-profile-portrait img{object-position:center bottom}
   .mobile-profile-portrait>span{left:8px;top:12px;bottom:auto;align-self:start;transform:rotate(-3deg)}
-  .page-journey{background-image:linear-gradient(150deg,#1b3025e8,#344d3de0),url('/assets/aot/season-one-visual.jpg');color:#f8e9c5}
+  .page-journey{background-image:linear-gradient(150deg,#1b3025e8,#344d3de0),url('/assets/nightclub/club-poster-bg.png');color:#f8e9c5}
   .page-journey .page-heading{border-color:#d8bf8a88}
   .page-journey .page-heading h2{color:#fff0cf;text-shadow:2px 3px 0 #182a20}
   .page-journey .page-heading h2 em{color:#edc274}

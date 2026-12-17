@@ -13,7 +13,10 @@ const demoAssets = [
   'assets/aot/garrison.png', 'assets/aot/military-police.png',
   'assets/aot/season-one-divider.png', 'assets/aot/season-one-visual.jpg',
   'assets/aot/survey-corps-wall-maria-4k.webp', 'assets/aot/training-corps.png',
-  'assets/aot/wall-city-landscape.png', 'assets/aot/wings-of-freedom.webp'
+  'assets/aot/wall-city-landscape.png', 'assets/aot/wings-of-freedom.webp',
+  'assets/nightclub/club-poster-bg.png', 'assets/nightclub/roles/designer.svg',
+  'assets/nightclub/roles/researcher.svg', 'assets/nightclub/roles/illustrator.svg',
+  'assets/nightclub/roles/engineer.svg'
 ]
 
 export default defineConfig({
